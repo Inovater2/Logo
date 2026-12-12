@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>استوديو الشعارات الذكي</title>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script type="importmap">{"imports":{"react":"https://esm.sh/react@18.3.1","react-dom/client":"https://esm.sh/react-dom@18.3.1/client","lucide-react":"https://esm.sh/lucide-react@0.383.0?deps=react@18.3.1"}}</script>
+<script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.26.4/babel.min.js"></script>
+</head>
+<body style="margin:0;background:#111111">
+<div id="root"></div>
+<script type="text/babel" data-type="module" data-presets="react">
+import { createRoot } from "react-dom/client";
+import React, { useState, useRef, useEffect } from "react";
+import { Sparkles, Download, RefreshCw, Circle, Triangle, Hexagon, Sun, Layers, Shield, AlertCircle } from "lucide-react";
+
+const BLUE = "#0033FF";
+const BASE = "minimalist logo mark, negative space, geometric abstract, flat vector, premium brand identity, swiss design, centered, solid background, no text, no letters, no mockup";
+const ANGLES = [
+  "single continuous shape, black and white",
+  "clever negative space symbol, cobalt blue accent",
+  "modular grid construction, two tone",
+  "emblem with balanced symmetry, warm neutral palette",
+];
+const PRESETS = [
+  { label: "مقهى مختص", hint: "specialty coffee shop" },
+  { label: "شركة تقنية", hint: "technology company" },
+  { label: "عيادة أسنان", hint: "dental clinic" },
+  { label: "متجر عطور", hint: "perfume boutique" },
+  { label: "مكتب عقاري", hint: "real estate agency" },
+];
+const STYLES = [
+  { Icon: Circle, name: "انسيابي", word: "minimalist & fluid" },
+  { Icon: Triangle, name: "حاد", word: "geometric & sharp" },
+  { Icon: Hexagon, name: "بنيوي", word: "structured & modular" },
+  { Icon: Sun, name: "دافئ", word: "radiant & warm" },
+  { Icon: Layers, name: "طبقات", word: "layered & dimensional" },
+  { Icon: Shield, name: "موثوق", word: "solid & trustworthy emblem" },
+];
+
+const sleep = (ms, signal) =>
+  new Promise((res, rej) => {
+    const t = setTimeout(res, ms);
+    signal.addEventListener("abort", () => { clearTimeout(t); rej(new Error("aborted")); }, { once: true });
+  });
+
+const buildPrompt = (text, i) => {
+  const hints = PRESETS.filter((p) => text.includes(p.label)).map((p) => p.hint).join(", ");
+  return `Logo for a business: ${hints ? hints + ", " : ""}${text}. ${BASE}, ${ANGLES[i]}`;
+};
+
+async function fetchImage(url, signal) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const ctrl = new AbortController();
+    const stop = () => ctrl.abort();
+    signal.addEventListener("abort", stop);
+    const timer = setTimeout(stop, 90000);
+    try {
+      const res = await fetch(url, { signal: ctrl.signal });
+      if (res.ok) {
+        const blob = await res.blob();
+        if (blob.type.startsWith("image/")) return blob;
+      }
+    } catch (e) {
+      if (signal.aborted) throw e;
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", stop);
+    }
+    if (attempt < 3) await sleep(16000, signal);
+  }
+  throw new Error("failed");
+}
+
+function LogoStudio() {
+  const [text, setText] = useState("");
+  const [cards, setCards] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const run = useRef(null);
+  const urls = useRef([]);
+
+  useEffect(() => () => {
+    run.current?.abort();
+    urls.current.forEach(URL.revokeObjectURL);
+  }, []);
+
+  const update = (i, patch) => setCards((c) => c.map((x, n) => (n === i ? { ...x, ...patch } : x)));
+
+  const load = async (i, prompt, signal) => {
+    const seed = Math.floor(Math.random() * 1e9);
+    const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=1024&height=1024&nologo=true&seed=${seed}`;
+    update(i, { status: "loading", prompt });
+    try {
+      const blob = await fetchImage(url, signal);
+      const src = URL.createObjectURL(blob);
+      urls.current.push(src);
+      update(i, { status: "done", src, type: blob.type });
+    } catch {
+      if (!signal.aborted) update(i, { status: "error" });
+    }
+  };
+
+  // الطلبات بالتتابع: الخدمة المجانية تقيّد الطلبات المتزامنة
+  const generate = async (indexes) => {
+    const clean = text.trim();
+    if (!indexes && !clean) return setNotice("اكتب وصف نشاطك أولًا.");
+    setNotice("");
+    run.current?.abort();
+    const ctrl = new AbortController();
+    run.current = ctrl;
+    setBusy(true);
+    const list = indexes || [0, 1, 2, 3];
+    const prompts = list.map((i) => (indexes ? cards[i].prompt : buildPrompt(clean, i)));
+    if (!indexes) setCards(prompts.map((prompt) => ({ status: "loading", prompt })));
+    for (let n = 0; n < list.length; n++) {
+      if (ctrl.signal.aborted) return;
+      await load(list[n], prompts[n], ctrl.signal);
+    }
+    if (run.current === ctrl) setBusy(false);
+  };
+
+  const download = (card, i) => {
+    const a = document.createElement("a");
+    a.href = card.src;
+    a.download = `logo-concept-${i + 1}.${card.type.includes("png") ? "png" : "jpg"}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  };
+
+  const append = (word) => setText((t) => (t.includes(word) ? t : t.trim() ? `${t.trim()}, ${word}` : word));
+  const glass = "bg-white/5 backdrop-blur border border-white/10 rounded-2xl";
+
+  return (
+    <div dir="rtl" className="studio min-h-screen w-full text-white px-4 py-12 sm:py-20" style={{ background: "#111111" }}>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;700&display=swap');
+        .studio, .studio button, .studio textarea { font-family: 'IBM Plex Sans Arabic', sans-serif; }
+        .studio button:focus-visible, .studio textarea:focus-visible { outline: 2px solid #6685ff; outline-offset: 2px; }
+        .card { transition: transform .3s, box-shadow .3s, border-color .3s; }
+        .card:hover { transform: scale(1.025); border-color: ${BLUE}; box-shadow: 0 0 40px rgba(0,51,255,.45); }
+        @media (prefers-reduced-motion: reduce) { .card { transition: none; } .card:hover { transform: none; } }
+      `}</style>
+
+      <div className="mx-auto w-full" style={{ maxWidth: 800 }}>
+        <header className="mb-12">
+          <div className="w-12 h-1 mb-6" style={{ background: BLUE }} />
+          <h1 className="text-4xl sm:text-6xl font-bold leading-tight">استوديو الشعارات الذكي</h1>
+          <p className="mt-4 text-lg text-white/60 leading-relaxed">صف نشاطك في سطر، واحصل على أربعة تصورات لشعارك.</p>
+        </header>
+
+        <section>
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            rows={4}
+            dir="auto"
+            aria-label="وصف النشاط"
+            placeholder="مثال: محمصة قهوة هادئة تهتم بالتفاصيل"
+            className={`${glass} w-full p-5 text-xl text-white resize-none`}
+          />
+          <div className="flex flex-wrap gap-2 mt-3">
+            {PRESETS.map((p) => (
+              <button key={p.label} onClick={() => setText(p.label)} className="px-4 py-2 rounded-full border border-white/15 text-sm text-white/80 hover:bg-white/10">
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <button
+            onClick={() => generate()}
+            disabled={busy}
+            className="mt-6 w-full flex items-center justify-center gap-3 py-4 rounded-xl text-lg font-bold disabled:opacity-50"
+            style={{ background: BLUE }}
+          >
+            <Sparkles className={`w-5 h-5 ${busy ? "animate-pulse" : ""}`} />
+            {busy ? "جارٍ التوليد…" : "ولّد التصورات"}
+          </button>
+          <p role="status" className="mt-3 text-sm text-white/60">
+            {notice || (busy ? "الصور تظهر واحدة تلو الأخرى، وقد يستغرق ذلك دقيقة أو أكثر." : "")}
+          </p>
+        </section>
+
+        {cards.length > 0 && (
+          <section className="grid grid-cols-1 sm:grid-cols-2 gap-5 mt-8">
+            {cards.map((card, i) => (
+              <article key={i} className={`${glass} card p-3`}>
+                <div className="relative w-full overflow-hidden rounded-xl bg-white/5" style={{ aspectRatio: "1 / 1" }}>
+                  {card.status === "loading" && <div className="absolute inset-0 bg-white/10 animate-pulse" />}
+                  {card.status === "done" && <img src={card.src} alt={`تصور الشعار ${i + 1}`} className="w-full h-full object-cover" />}
+                  {card.status === "error" && (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
+                      <AlertCircle className="w-7 h-7 text-red-400" />
+                      <p className="text-sm text-white/70">تعذّر توليد الصورة. قد تكون الخدمة مزدحمة أو محجوبة.</p>
+                      <button onClick={() => generate([i])} disabled={busy} className="flex items-center gap-2 px-4 py-2 rounded-lg border border-white/20 text-sm disabled:opacity-40">
+                        <RefreshCw className="w-4 h-4" /> أعد المحاولة
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <button
+                  onClick={() => download(card, i)}
+                  disabled={card.status !== "done"}
+                  className="mt-3 w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-white/10 hover:bg-white/10 disabled:opacity-30"
+                >
+                  <Download className="w-4 h-4" /> تنزيل
+                </button>
+              </article>
+            ))}
+          </section>
+        )}
+
+        <section className="mt-20 pt-10 border-t border-white/10">
+          <h2 className="text-2xl font-bold">مكتبة الإلهام الفني</h2>
+          <p className="mt-2 text-white/50">اضغط على أسلوب لإضافته إلى الوصف.</p>
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-3 mt-6">
+            {STYLES.map(({ Icon, name, word }) => (
+              <button key={word} onClick={() => append(word)} title={word} className={`${glass} card flex flex-col items-center gap-3 py-5`}>
+                <Icon className="w-7 h-7" strokeWidth={1.25} />
+                <span className="text-sm text-white/70">{name}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+createRoot(document.getElementById("root")).render(<LogoStudio />);
+</script>
+</body>
+</html>
